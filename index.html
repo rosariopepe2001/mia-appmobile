@@ -1,0 +1,509 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover" />
+<title>Promemoria</title>
+
+<!-- Meta tag per far aprire l'app a schermo intero (senza barra Safari) quando viene
+     aggiunta alla schermata Home su iPhone -->
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<meta name="apple-mobile-web-app-title" content="Promemoria" />
+<meta name="theme-color" content="#f9fafb" />
+
+<style>
+  :root {
+    --accent: #007AFF;
+    --accent-dark: #0066d6;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    height: 100%;
+    overscroll-behavior-y: none; /* evita il "rimbalzo" e il pull-to-refresh in modalità app */
+  }
+  body, #app {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: #f9fafb;
+    margin: 0;
+  }
+  .wrap {
+    max-width: 420px;
+    margin: 0 auto;
+    min-height: 100vh;
+    min-height: 100dvh; /* altezza corretta su Safari mobile, esclude le barre del browser */
+    display: flex;
+    flex-direction: column;
+    background: #f9fafb;
+  }
+  header {
+    position: sticky;
+    top: 0;
+    z-index: 10;
+    background: rgba(249,250,251,0.9);
+    backdrop-filter: blur(6px);
+    /* padding-top include l'area sicura per il notch/Dynamic Island quando in modalità standalone */
+    padding: calc(env(safe-area-inset-top) + 20px) 20px 16px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  h1 { font-size: 24px; font-weight: 600; color: #111827; margin: 0; }
+  .add-btn {
+    width: 40px; height: 40px; /* target touch di almeno 40px per un tap comodo */
+    border-radius: 50%;
+    background: var(--accent);
+    color: white;
+    border: none;
+    display: flex; align-items: center; justify-content: center;
+    cursor: pointer;
+    box-shadow: 0 1px 2px rgba(0,0,0,0.08);
+    transition: all 0.2s;
+  }
+  .add-btn:active { background: var(--accent-dark); transform: scale(0.94); }
+  main { flex: 1; padding: 4px 20px calc(env(safe-area-inset-bottom) + 32px); }
+  .empty {
+    text-align: center;
+    color: #d1d5db;
+    padding: 100px 0;
+  }
+  .empty p.title { color: #9ca3af; font-weight: 500; font-size: 15px; margin-top: 16px; }
+  .empty p.sub { color: #d1d5db; font-size: 14px; margin-top: 4px; }
+  .card {
+    background: white;
+    border: 1px solid #f3f4f6;
+    border-radius: 14px;
+    box-shadow: 0 1px 2px rgba(0,0,0,0.03);
+    padding: 16px;
+    margin-bottom: 12px;
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+  .card:active { box-shadow: 0 1px 1px rgba(0,0,0,0.04); transform: scale(0.99); }
+  .badge {
+    display: inline-flex; align-items: center; gap: 4px;
+    font-size: 11px; font-weight: 500;
+    padding: 2px 8px; border-radius: 999px;
+    margin-bottom: 6px;
+  }
+  .badge.futuro { background: #eff6ff; color: var(--accent); }
+  .badge.in-corso { background: #f0fdf4; color: #16a34a; }
+  .badge.scaduto { background: #f3f4f6; color: #9ca3af; }
+  .card h3 { font-size: 15px; font-weight: 600; color: #111827; margin: 0 0 4px; }
+  .card p { font-size: 13.5px; color: #9ca3af; margin: 0; }
+  .del-btn {
+    border: none; background: none; color: #d1d5db;
+    padding: 8px; border-radius: 8px; cursor: pointer;
+    transition: all 0.2s; flex-shrink: 0;
+    min-width: 40px; min-height: 40px; /* touch target adeguato */
+    display: flex; align-items: center; justify-content: center;
+  }
+  .del-btn:active { color: #ef4444; background: #fef2f2; }
+  .overlay {
+    position: fixed; inset: 0; z-index: 50;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .overlay-bg {
+    position: absolute; inset: 0; background: rgba(0,0,0,0.3);
+  }
+  .panel {
+    position: relative; background: white;
+    width: 100%; max-width: 380px;
+    border-radius: 18px; padding: 20px;
+    margin: 16px;
+    margin-bottom: calc(env(safe-area-inset-bottom) + 16px);
+    box-shadow: 0 10px 30px rgba(0,0,0,0.15);
+    max-height: calc(100dvh - 32px);
+    overflow-y: auto;
+  }
+  .panel h2 { font-size: 18px; font-weight: 600; margin: 0 0 20px; color: #111827; }
+  .panel-header { display: flex; justify-content: space-between; align-items: center; }
+  .close-btn {
+    border: none; background: none; color: #9ca3af;
+    padding: 8px; border-radius: 999px; cursor: pointer;
+    min-width: 36px; min-height: 36px;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .close-btn:active { background: #f3f4f6; }
+  label { display: block; font-size: 12px; font-weight: 500; color: #6b7280; margin-bottom: 6px; }
+  input[type="text"], input[type="date"] {
+    width: 100%; padding: 10px 12px;
+    border: 1px solid #e5e7eb; border-radius: 10px;
+    font-size: 16px; /* 16px minimo: evita lo zoom automatico di iOS al focus */
+    color: #111827;
+    outline: none; transition: all 0.2s;
+    font-family: inherit;
+    -webkit-appearance: none;
+  }
+  input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(0,122,255,0.12); }
+  .field { margin-bottom: 16px; }
+  .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .segmented {
+    display: flex;
+    background: #f3f4f6;
+    border-radius: 10px;
+    padding: 3px;
+    gap: 2px;
+  }
+  .seg-btn {
+    flex: 1;
+    border: none;
+    background: transparent;
+    color: #6b7280;
+    font-size: 12.5px;
+    font-weight: 500;
+    padding: 9px 4px; /* leggermente più alto per un tap più comodo */
+    border-radius: 8px;
+    cursor: pointer;
+    transition: all 0.2s;
+    font-family: inherit;
+  }
+  .seg-btn.active {
+    background: white;
+    color: var(--accent);
+    box-shadow: 0 1px 2px rgba(0,0,0,0.08);
+  }
+  .error { color: #ef4444; font-size: 13px; margin-top: 4px; }
+  .btn-row { display: flex; gap: 12px; margin-top: 22px; }
+  .btn { flex: 1; padding: 13px; border-radius: 10px; font-size: 15px; font-weight: 500; border: none; cursor: pointer; transition: all 0.2s; }
+  .btn-cancel { background: white; border: 1px solid #e5e7eb; color: #4b5563; }
+  .btn-cancel:active { background: #f9fafb; }
+  .btn-save { background: var(--accent); color: white; }
+  .btn-save:active { background: var(--accent-dark); }
+  .divider { border-top: 1px solid #f3f4f6; margin-top: 18px; padding-top: 14px; }
+  .btn-delete { width: 100%; padding: 12px; border-radius: 10px; border: none; background: none; color: #ef4444; font-weight: 500; font-size: 15px; cursor: pointer; }
+  .btn-delete:active { background: #fef2f2; }
+  .confirm-text { text-align: center; font-size: 14px; color: #4b5563; margin-bottom: 12px; }
+  .small-panel { max-width: 300px; text-align: center; }
+  .loading { text-align: center; padding: 100px 0; color: #9ca3af; font-size: 14px; }
+</style>
+</head>
+<body>
+<div id="app"></div>
+
+<script>
+(function () {
+  const STORAGE_KEY = "eventi";
+  const MESI = ["gen","feb","mar","apr","mag","giu","lug","ago","set","ott","nov","dic"];
+
+  let eventi = [];
+  let loaded = false;
+  let modaleAperto = false;
+  let eventoInModifica = null;
+  let idDaEliminare = null;
+  let erroreForm = "";
+  let confermaEliminazioneForm = false;
+  let modalitaData = "intervallo"; // "inizio" | "fine" | "intervallo"
+  let tempTitolo = "";
+  let tempInizio = "";
+  let tempFine = "";
+
+  const app = document.getElementById("app");
+
+  // ---------- Persistenza (localStorage: funziona aprendo il file direttamente) ----------
+  function caricaEventi() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      eventi = raw ? JSON.parse(raw) : [];
+    } catch (e) {
+      eventi = [];
+    }
+    loaded = true;
+    render();
+  }
+
+  function salvaSuStorage() {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(eventi));
+    } catch (e) {
+      console.error("Errore salvataggio", e);
+    }
+  }
+
+  // ---------- Utilità date ----------
+  function parseDateInput(v) {
+    if (!v) return null;
+    const [y, m, d] = v.split("-").map(Number);
+    return new Date(y, m - 1, d).getTime();
+  }
+  function formatDate(ts) {
+    if (!ts) return "";
+    const d = new Date(ts);
+    return `${d.getDate()} ${MESI[d.getMonth()]} ${d.getFullYear()}`;
+  }
+  function toInputValue(ts) {
+    if (!ts) return "";
+    const d = new Date(ts);
+    const mm = String(d.getMonth() + 1).padStart(2, "0");
+    const dd = String(d.getDate()).padStart(2, "0");
+    return `${d.getFullYear()}-${mm}-${dd}`;
+  }
+  function startOfToday() {
+    const d = new Date();
+    d.setHours(0,0,0,0);
+    return d.getTime();
+  }
+  function getStatus(ev) {
+    const oggi = startOfToday();
+    const { dataInizio, dataFine } = ev;
+    if (dataInizio && dataFine) {
+      if (oggi < dataInizio) return "futuro";
+      if (oggi > dataFine) return "scaduto";
+      return "in-corso";
+    }
+    if (dataInizio && !dataFine) {
+      if (oggi < dataInizio) return "futuro";
+      if (oggi === dataInizio) return "in-corso";
+      return "scaduto";
+    }
+    if (!dataInizio && dataFine) {
+      return oggi <= dataFine ? "futuro" : "scaduto";
+    }
+    return "futuro";
+  }
+  function sortKey(ev) {
+    if (ev.dataInizio) return ev.dataInizio;
+    if (ev.dataFine) return ev.dataFine;
+    return Infinity;
+  }
+  const STATUS_LABEL = { futuro: "In programma", "in-corso": "In corso", scaduto: "Scaduto" };
+  const ICONS = {
+    plus: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>',
+    trash: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>',
+    close: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>',
+    inbox: '<svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.45 5.11L2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></svg>'
+  };
+
+  // ---------- Azioni ----------
+  function apriCreazione() {
+    eventoInModifica = null;
+    erroreForm = "";
+    confermaEliminazioneForm = false;
+    modalitaData = "intervallo";
+    tempTitolo = ""; tempInizio = ""; tempFine = "";
+    modaleAperto = true;
+    render();
+  }
+  function apriModifica(id) {
+    eventoInModifica = eventi.find(e => e.id === id);
+    erroreForm = "";
+    confermaEliminazioneForm = false;
+    if (eventoInModifica.dataInizio && eventoInModifica.dataFine) modalitaData = "intervallo";
+    else if (eventoInModifica.dataInizio) modalitaData = "inizio";
+    else modalitaData = "fine";
+    tempTitolo = eventoInModifica.titolo;
+    tempInizio = toInputValue(eventoInModifica.dataInizio);
+    tempFine = toInputValue(eventoInModifica.dataFine);
+    modaleAperto = true;
+    render();
+  }
+  function cambiaModalitaData(nuova) {
+    // Salva i valori correnti prima di ridisegnare il form
+    const t = document.getElementById("input-titolo");
+    const i = document.getElementById("input-inizio");
+    const f = document.getElementById("input-fine");
+    if (t) tempTitolo = t.value;
+    if (i) tempInizio = i.value;
+    if (f) tempFine = f.value;
+    modalitaData = nuova;
+    erroreForm = "";
+    render();
+  }
+  function chiudiModale() {
+    modaleAperto = false;
+    eventoInModifica = null;
+    render();
+  }
+  function handleSalva() {
+    const titolo = document.getElementById("input-titolo").value.trim();
+    const inputInizio = document.getElementById("input-inizio");
+    const inputFine = document.getElementById("input-fine");
+    const dataInizioVal = modalitaData !== "fine" && inputInizio ? inputInizio.value : "";
+    const dataFineVal = modalitaData !== "inizio" && inputFine ? inputFine.value : "";
+
+    if (!titolo) { erroreForm = "Il titolo è obbligatorio."; render(); return; }
+    if (!dataInizioVal && !dataFineVal) { erroreForm = "Imposta la data richiesta."; render(); return; }
+    const inizio = parseDateInput(dataInizioVal);
+    const fine = parseDateInput(dataFineVal);
+    if (inizio && fine && fine < inizio) { erroreForm = "La data di fine non può precedere la data di inizio."; render(); return; }
+
+    const nuovoEvento = {
+      id: eventoInModifica ? eventoInModifica.id : String(Date.now()) + Math.random().toString(16).slice(2),
+      titolo, dataInizio: inizio, dataFine: fine
+    };
+    if (eventoInModifica) {
+      eventi = eventi.map(e => e.id === nuovoEvento.id ? nuovoEvento : e);
+    } else {
+      eventi = [...eventi, nuovoEvento];
+    }
+    salvaSuStorage();
+    chiudiModale();
+  }
+  function eliminaEvento(id) {
+    eventi = eventi.filter(e => e.id !== id);
+    salvaSuStorage();
+    idDaEliminare = null;
+    if (modaleAperto) chiudiModale(); else render();
+  }
+
+  // ---------- Rendering ----------
+  function render() {
+    if (!loaded) {
+      app.innerHTML = `<div class="wrap"><div class="loading">Caricamento...</div></div>`;
+      return;
+    }
+    const ordinati = [...eventi].sort((a,b) => sortKey(a) - sortKey(b));
+
+    let listHtml = "";
+    if (ordinati.length === 0) {
+      listHtml = `
+        <div class="empty">
+          ${ICONS.inbox}
+          <p class="title">Nessun evento</p>
+          <p class="sub">Tocca + per crearne uno</p>
+        </div>`;
+    } else {
+      listHtml = ordinati.map(ev => {
+        const status = getStatus(ev);
+        let dateLine = "";
+        if (ev.dataInizio && ev.dataFine) dateLine = `${formatDate(ev.dataInizio)} &rarr; ${formatDate(ev.dataFine)}`;
+        else if (ev.dataInizio) dateLine = `Inizio: ${formatDate(ev.dataInizio)}`;
+        else dateLine = `Fine: ${formatDate(ev.dataFine)}`;
+        return `
+          <div class="card" data-open="${ev.id}">
+            <div style="flex:1; min-width:0;">
+              <span class="badge ${status}">${STATUS_LABEL[status]}</span>
+              <h3>${escapeHtml(ev.titolo)}</h3>
+              <p>${dateLine}</p>
+            </div>
+            <button class="del-btn" data-del="${ev.id}">${ICONS.trash}</button>
+          </div>`;
+      }).join("");
+    }
+
+    let modalHtml = "";
+    if (modaleAperto) {
+      const isEdit = !!eventoInModifica;
+      modalHtml = `
+        <div class="overlay">
+          <div class="overlay-bg" data-close-modal></div>
+          <div class="panel">
+            <div class="panel-header">
+              <h2>${isEdit ? "Modifica evento" : "Nuovo evento"}</h2>
+              <button class="close-btn" data-close-modal>${ICONS.close}</button>
+            </div>
+            <div class="field">
+              <label>Titolo</label>
+              <input type="text" id="input-titolo" placeholder="Es. Riunione di progetto" value="${escapeHtml(tempTitolo)}" />
+            </div>
+            <div class="field">
+              <label>Tipo di data</label>
+              <div class="segmented">
+                <button type="button" class="seg-btn ${modalitaData === "inizio" ? "active" : ""}" data-modalita="inizio">Solo inizio</button>
+                <button type="button" class="seg-btn ${modalitaData === "fine" ? "active" : ""}" data-modalita="fine">Solo fine</button>
+                <button type="button" class="seg-btn ${modalitaData === "intervallo" ? "active" : ""}" data-modalita="intervallo">Intervallo</button>
+              </div>
+            </div>
+            <div class="row2">
+              ${modalitaData !== "fine" ? `
+                <div class="field">
+                  <label>Data di inizio</label>
+                  <input type="date" id="input-inizio" value="${tempInizio}" />
+                </div>
+              ` : ""}
+              ${modalitaData !== "inizio" ? `
+                <div class="field">
+                  <label>Data di fine</label>
+                  <input type="date" id="input-fine" value="${tempFine}" />
+                </div>
+              ` : ""}
+            </div>
+            ${erroreForm ? `<p class="error">${escapeHtml(erroreForm)}</p>` : ""}
+            <div class="btn-row">
+              <button class="btn btn-cancel" data-close-modal>Annulla</button>
+              <button class="btn btn-save" id="btn-salva">Salva</button>
+            </div>
+            ${isEdit ? `
+              <div class="divider">
+                ${!confermaEliminazioneForm ? `
+                  <button class="btn-delete" id="btn-elimina-evento">Elimina evento</button>
+                ` : `
+                  <p class="confirm-text">Eliminare definitivamente questo evento?</p>
+                  <div class="btn-row" style="margin-top:0;">
+                    <button class="btn btn-cancel" id="btn-annulla-elimina">No, annulla</button>
+                    <button class="btn" style="background:#ef4444; color:white;" id="btn-conferma-elimina">Sì, elimina</button>
+                  </div>
+                `}
+              </div>
+            ` : ""}
+          </div>
+        </div>`;
+    }
+
+    let confirmHtml = "";
+    if (idDaEliminare && !modaleAperto) {
+      confirmHtml = `
+        <div class="overlay">
+          <div class="overlay-bg" data-close-confirm></div>
+          <div class="panel small-panel">
+            <p style="font-weight:500; color:#111827; margin:0 0 4px;">Eliminare l'evento?</p>
+            <p style="font-size:13.5px; color:#9ca3af; margin:0 0 18px;">Questa azione non può essere annullata.</p>
+            <div class="btn-row" style="margin-top:0;">
+              <button class="btn btn-cancel" data-close-confirm>Annulla</button>
+              <button class="btn" style="background:#ef4444; color:white;" id="btn-conferma-elimina-rapida">Elimina</button>
+            </div>
+          </div>
+        </div>`;
+    }
+
+    app.innerHTML = `
+      <div class="wrap">
+        <header>
+          <h1>Promemoria</h1>
+          <button class="add-btn" id="btn-add">${ICONS.plus}</button>
+        </header>
+        <main>${listHtml}</main>
+      </div>
+      ${modalHtml}
+      ${confirmHtml}
+    `;
+
+    // Event bindings
+    document.getElementById("btn-add")?.addEventListener("click", apriCreazione);
+    app.querySelectorAll("[data-open]").forEach(el => {
+      el.addEventListener("click", () => apriModifica(el.getAttribute("data-open")));
+    });
+    app.querySelectorAll("[data-del]").forEach(el => {
+      el.addEventListener("click", (e) => {
+        e.stopPropagation();
+        idDaEliminare = el.getAttribute("data-del");
+        render();
+      });
+    });
+    app.querySelectorAll("[data-close-modal]").forEach(el => el.addEventListener("click", chiudiModale));
+    app.querySelectorAll("[data-close-confirm]").forEach(el => el.addEventListener("click", () => { idDaEliminare = null; render(); }));
+    document.getElementById("btn-salva")?.addEventListener("click", handleSalva);
+    app.querySelectorAll("[data-modalita]").forEach(el => {
+      el.addEventListener("click", () => cambiaModalitaData(el.getAttribute("data-modalita")));
+    });
+    document.getElementById("btn-elimina-evento")?.addEventListener("click", () => { confermaEliminazioneForm = true; render(); });
+    document.getElementById("btn-annulla-elimina")?.addEventListener("click", () => { confermaEliminazioneForm = false; render(); });
+    document.getElementById("btn-conferma-elimina")?.addEventListener("click", () => eliminaEvento(eventoInModifica.id));
+    document.getElementById("btn-conferma-elimina-rapida")?.addEventListener("click", () => eliminaEvento(idDaEliminare));
+  }
+
+  function escapeHtml(str) {
+    const div = document.createElement("div");
+    div.textContent = str;
+    return div.innerHTML;
+  }
+
+  caricaEventi();
+})();
+</script>
+</body>
+</html>
